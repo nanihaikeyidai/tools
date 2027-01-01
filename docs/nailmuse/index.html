@@ -363,7 +363,7 @@ dialog a.primary{display:flex;align-items:center;justify-content:center;text-dec
  .rail{margin-right:0;padding-right:0}
  .stage{height:520px}
 }
-</style>
+.modeSwitch{display:flex;gap:6px;margin:12px 0;padding:4px;background:#f8edf2;border-radius:14px}.modeSwitch button{flex:1;border:0;background:none;color:#674659;padding:10px 6px;border-radius:10px;font-weight:700}.modeSwitch button.active{background:#fff;color:#bd285b;box-shadow:0 2px 8px #87506a15}.autoStatus{padding:20px 10px;text-align:center;line-height:1.6}.autoStatus progress{width:80%;accent-color:#ce2d67}.autoModeNote{font-size:12px;color:#866779;margin:8px 0}.autoRetry{margin-left:8px}</style>
 </head>
 <body>
 <div id="app">
@@ -419,8 +419,8 @@ dialog a.primary{display:flex;align-items:center;justify-content:center;text-dec
       <div id="pages" class="pages"></div>
       <div class="mainButtons"><div class="actions">
         <button id="like" class="secondary" data-act="like"><i data-i="heart"></i><span>收藏</span></button>
-        <button id="mainAction" class="primary" data-act="hand"><i data-i="camera"></i>上传我的手照</button>
-      </div><div id="hint">只需一张手照，定位一次就能随心换款</div></div>
+        <button id="mainAction" class="primary" data-act="hand"><i data-i="camera"></i>一键试戴</button>
+      </div><div id="hint">上传手照自动匹配，也可手动微调</div></div>
     </div>
   </section>
   <section id="catalog" hidden>
@@ -578,6 +578,7 @@ function tryOn(model,style,photo,result,source,output){
 }
 
 const display=$('#display'), before=$('#before'),out=$('#out'),sheet=$('#sheet'),body=$('#dialogBody'),rail=$('#rail'),mobile=matchMedia('(max-width:760px)');
+let tryMode='auto',autoBusy=false;
 let base,model,styles=[],selected,after,historyItems=[],favList=new Set(),current='studio',currentFilter=0,catalogFilter=0,myFilter=0,comparing=false,editor=null,toastId,pressTimer,holding=false,version=0;
 const readFav=()=>{try{favList=new Set(JSON.parse(localStorage.getItem('nailmuse-likes-v1')||'[]'))}catch{}};
 function saveFav(){try{localStorage.setItem('nailmuse-likes-v1',JSON.stringify([...favList]))}catch{}}
@@ -690,10 +691,10 @@ function render(add=true){
  const picAction=$('#picAction'),mainAction=$('#mainAction');
  picAction.dataset.act=model.custom?'hand':'save';mainAction.dataset.act=model.custom?'save':'hand';
  picAction.innerHTML=model.custom?icon('camera')+'更换手照':icon('download')+'保存图片';
- mainAction.innerHTML=model.custom?icon('download')+'保存效果图':icon('camera')+'上传我的手照';
- $('#hint').innerHTML=model.custom?'<button data-act="tune">'+icon("edit")+'调整甲面位置</button>':'只需一张手照，定位一次就能随心换款';
+ mainAction.innerHTML=model.custom?icon('download')+'保存效果图':icon('spark')+'一键试戴';
+ $('#hint').innerHTML=model.custom?'<button data-act="tune">'+icon("edit")+'手动微调</button><button class="autoRetry" data-act="autoRetry">'+icon('spark')+'重新自动匹配</button>':'上传手照自动匹配，也可手动微调';
  $('#refThumb').src=selected.src;$('#refName').textContent=selected.name;
- $('#refInfo').innerHTML=icon(ai?'glint':'photo')+(ai?'AI 试戴示例':'本地试戴');
+ $('#refInfo').innerHTML=icon(ai?'glint':'photo')+(ai?'AI 试戴示例':model.auto?'自动匹配 · '+model.nails.length+'枚':'本地手动试戴');
  tryOn(model,selected,model.image,after,before,out);
  if(add)remember();likeUI();
  $$('#rail .choice').forEach(b=>{const on=b.dataset.pick===selected.id;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',on)});
@@ -733,11 +734,12 @@ function example(){
  modal('双图试戴示例','<div class="pair"><figure><img src="'+base.src+'" alt="手部原图"><figcaption>素甲手照</figcaption></figure>'+icon('plus')+'<figure><img src="'+assets.berry+'" alt="美甲参考图"><figcaption>美甲模板</figcaption></figure></div><img class="example" src="'+assets.result+'" alt="莓果星芒试戴效果"><p class="tip">本例由 Codex 图片编辑预先生成。其他款式和自行上传的照片在设备上贴合，不会发送到云端。</p><button class="primary wide" data-act="useExample">'+icon('compare')+'滑动对比原图</button>','ref')
 }
 function guide(){
- modal('使用帮助','<div class="guide"><h3>试戴美甲</h3><p>轻点款式立即换甲，左右滑动查看更多。点左下角小图查看款式，长按手照查看原图，点「对比」拖动分隔线。</p><h3>用自己的手试戴</h3><p>点「上传我的手照」，选一张清晰的手背照片。在每个甲面从甲根划到指尖，再调整宽度和甲型。可以只标一枚，最多五枚。</p><h3>切换款式</h3><p>选好手照后，在「款式库」挑选内置模板即可。所有款式共用手照和甲面位置。想换照片，点预览左上角「更换手照」。</p><h3>试戴效果和隐私</h3><p>示例手照搭配「莓果星芒」为预先生成的 AI 编辑图。其他组合使用本机图像映射，角度、选区和光线都会影响效果。此 HTML 不会将照片传至服务器。</p><p>预设款式的收藏保存在当前浏览器，上传的内容和最近 12 次试戴仅保留到刷新或关闭页面。喜欢的效果请保存到设备。</p></div><button class="primary wide" data-act="example">查看双图示例</button>')
+ modal('使用帮助','<div class="guide"><h3>试戴美甲</h3><p>轻点款式立即换甲，左右滑动查看更多。点左下角小图查看款式，长按手照查看原图，点「对比」拖动分隔线。</p><h3>用自己的手试戴</h3><p>点「一键试戴」，自动模式上传照片后直接匹配当前款式；手动模式可从甲根划到甲尖，再调整宽度和甲型。识别效果受光照、姿势影响，失败时自动进入手动定位。</p><h3>切换款式</h3><p>选好手照后，在「款式库」挑选内置模板即可。所有款式共用手照和甲面位置。想换照片，点预览左上角「更换手照」。</p><h3>试戴效果和隐私</h3><p>示例手照搭配「莓果星芒」为预先生成的 AI 编辑图。自动模式使用轻量指甲分割模型识别区域，再做本机图像映射，不是生成式换图。角度、选区和光线都会影响效果。此 HTML 不会将照片传至服务器。</p><p>预设款式的收藏保存在当前浏览器，上传的内容和最近 12 次试戴仅保留到刷新或关闭页面。喜欢的效果请保存到设备。</p></div><button class="primary wide" data-act="example">查看双图示例</button>')
 }
 function photos(){
- modal(model.custom?'更换手照':'上传我的手照',
- '<div class="photoGuide"><img src="'+base.src+'" alt="手背朝上、五指自然分开的示例"><div><h3>只需拍一张自己的手</h3><p>手背朝上，手指自然分开，让指甲清晰、完整地入镜。</p></div></div><div class="menu">'+
+ const modeButtons='<div class="modeSwitch" role="group" aria-label="试戴模式"><button data-mode="auto" class="'+(tryMode==='auto'?'active':'')+'" aria-pressed="'+(tryMode==='auto')+'">✨ 自动模式</button><button data-mode="manual" class="'+(tryMode==='manual'?'active':'')+'" aria-pressed="'+(tryMode==='manual')+'">手动模式</button></div><p class="autoModeNote">'+(tryMode==='auto'?'上传即自动识别指甲并试戴当前款式，首次需加载模型。':'自行标记指甲位置，适合特殊角度。')+'</p>';
+ modal(model.custom?'更换手照':'一键试戴',
+ modeButtons+'<div class="photoGuide"><img src="'+base.src+'" alt="手背朝上、五指自然分开的示例"><div><h3>只需拍一张自己的手</h3><p>手背朝上，手指自然分开，让指甲清晰、完整地入镜。</p></div></div><div class="menu">'+
  row('album','从相册选择手照','photo')+row('camera','拍摄手照','camera')+
  (model.custom?row('tune','调整甲面位置','edit')+row('resetHand','切回示例手照','','保留当前款式',base.src):'')+
  '</div><p class="tip center">手照只在本机处理，不会上传到服务器。</p>','list')
@@ -782,10 +784,20 @@ $('#file').onchange=async e=>{
  const c=makeCanvas(Math.round(im.width*scale),Math.round(im.height*scale)),ctx=c.getContext('2d');
  ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(im,0,0,c.width,c.height);
  const clean=await imgLoad(c.toDataURL('image/jpeg',.94));
- if(token===version&&sheet.open)openEditor(clean)
+ if(token===version&&sheet.open){if(tryMode==='auto')await autoTry(clean,token);else openEditor(clean)}
  }catch{toast('无法打开，请选择浏览器支持的 JPG、PNG 或 WebP 图片')}finally{URL.revokeObjectURL(url)}
 };
+async function autoTry(image,token=++version){
+ autoBusy=true;modal('一键试戴','<div class="autoStatus"><p>正在识别指甲并匹配当前款式…</p><progress aria-label="正在识别"></progress><p class="tip">照片全程只在本机处理</p><button class="secondary" data-act="cancelAuto">取消</button></div>','list');
+ try{
+  await new Promise(r=>setTimeout(r,40));const {detectNails}=await import('./auto-nails.mjs');const res=await detectNails(image);
+  if(token!==version||!sheet.open)return;
+  if(!res.marks.length){openEditor(image);toast(res.reason);return;}
+  apply(selected,{custom:true,auto:true,image,nails:res.marks},true);toast('自动匹配 '+res.marks.length+' 枚指甲，可手动微调');
+ }catch(e){console.error('自动试戴失败',e);if(token===version&&sheet.open){openEditor(image);toast('模型暂不可用，已切到手动定位')}}finally{autoBusy=false}
+}
 const actions={
+ cancelAuto:()=>{++version;dismiss()},autoRetry:()=>{if(model.custom&&!autoBusy)autoTry(model.image)},
  home:()=>navTo('studio'), browse:()=>{catalogFilter=0;navTo('catalog')},history:()=>{myFilter=1;navTo('mine')},
  close:dismiss,menu:()=>modal('NailMuse','<div class="menu">'+row('example','双图试戴示例','spark','查看素甲手照、参考图和 AI 编辑结果')+row('history','试戴记录','clock')+row('help','使用帮助','help')+'</div>','list'),
  exit:()=>{$('#app').hidden=true;$('#closedBrand').innerHTML=$('.brand').outerHTML;$('#closedBrand .brand').dataset.act='enter';$('#closed').hidden=false},
@@ -801,6 +813,7 @@ const actions={
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||b.disabled||!selected)return;
  const d=b.dataset;
+ if(d.mode){tryMode=d.mode;photos();return}
  if(d.act){actions[d.act]?.();return}
  if(d.tab){if(d.tab==='mine')myFilter=0;if(d.tab==='catalog')catalogFilter=0;navTo(d.tab)}
  if(d.filter!==undefined){currentFilter=+d.filter;fillRail()}
@@ -842,7 +855,7 @@ function openEditor(image,marks=[]){
  c.addEventListener('pointerdown',startMark);c.addEventListener('pointermove',moveMark);
  c.addEventListener('pointerup',endMark);c.addEventListener('pointercancel',cancelMark);
  c.addEventListener('contextmenu',e=>e.preventDefault());
- $('#nailWidth').oninput=e=>{const ed=editor,n=ed.marks[ed.index];ed.ratio=+e.target.value/100;if(n)n[4]=ed.ratio*geo(n).len;paintEditor()};
+ $('#nailWidth').oninput=e=>{const ed=editor,n=ed.marks[ed.index];ed.ratio=+e.target.value/100;if(n){n[4]=ed.ratio*geo(n).len;if(n[5]?.startsWith('M'))n[5]=ed.shape;}paintEditor()};
  paintEditor()
 }
 window.addEventListener('resize',()=>{
@@ -915,11 +928,11 @@ function moveMark(e){
  }else if(d.part==='move'){
   const dx=clamp(x-x0,-Math.min(n[0],n[2]),ed.c.width-Math.max(n[0],n[2]));
   const dy=clamp(y-y0,-Math.min(n[1],n[3]),ed.c.height-Math.max(n[1],n[3]));
-  ed.marks[i]=[n[0]+dx,n[1]+dy,n[2]+dx,n[3]+dy,n[4],n[5]]
+  ed.marks[i]=[n[0]+dx,n[1]+dy,n[2]+dx,n[3]+dy,n[4],n[5]?.startsWith('M')?ed.shape:n[5]]
  }else{
   const k=d.part==='root'?0:2;
   const test=n.slice();test[k]=clamp(n[k]+x-x0,0,ed.c.width-1);test[k+1]=clamp(n[k+1]+y-y0,0,ed.c.height-1);
-  if(geo(test).len>5*u){test[4]=clamp(test[4],geo(test).len*.2,geo(test).len*1.3);ed.marks[i]=test}
+  if(geo(test).len>5*u){test[4]=clamp(test[4],geo(test).len*.2,geo(test).len*1.3);if(test[5]?.startsWith('M'))test[5]=ed.shape;ed.marks[i]=test}
  }
  paintEditor();lens(x,y)
 }
