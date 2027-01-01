@@ -915,13 +915,14 @@ function startMark(e){
  if(hit<0&&ed.marks.length===5){toast('最多标注五枚，请先移除一枚');return}
  ed.c.setPointerCapture(e.pointerId);
  const original=ed.marks.map(n=>n.slice());
- ed.drag={id:e.pointerId,pt,part,original,index:ed.index,root:ed.tap||pt,prevTap:ed.tap};
+ ed.drag={id:e.pointerId,pt,part,original,index:ed.index,root:ed.tap||pt,prevTap:ed.tap,startClient:[e.clientX,e.clientY]};
  if(hit<0)hit=ed.marks.length;
  ed.index=hit;ed.tap=null;paintEditor();lens(x,y)
 }
 function moveMark(e){
  const ed=editor,d=ed.drag;if(!d||e.pointerId!==d.id)return;
  const [x,y]=pos(e),[x0,y0]=d.pt,[rx,ry]=d.root,i=ed.index,n=d.original[i],u=ed.c.width/ed.c.clientWidth;
+ if(d.part!=='new'&&Math.hypot(e.clientX-d.startClient[0],e.clientY-d.startClient[1])<2){ed.marks[i]=n.slice();paintEditor();lens(x,y);return;}
  if(d.part==='new'){
   const len=Math.hypot(x-rx,y-ry);
   if(len>=5*u)ed.marks[i]=[rx,ry,x,y,len*ed.ratio,ed.shape];
